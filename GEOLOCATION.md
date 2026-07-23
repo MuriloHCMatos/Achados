@@ -1,107 +1,160 @@
-# Sistema de Geolocalização - Achados e Perdidos
+# Sistema de Geolocalização
 
-## 📍 Como Funciona
+Este documento explica como funciona o sistema de geolocalização utilizado no projeto **Sistema de Achados e Perdidos por Proximidade**.
 
-O sistema utiliza a **Geolocation API do navegador** (nativa, sem custo) para obter a localização do usuário em tempo real.
+O objetivo é exibir primeiro os itens que estão mais próximos do usuário, tornando a busca mais rápida e eficiente.
 
-### Fluxo:
+---
 
-1. **Dashboard** (`resources/views/dashboard.blade.php`)
-   - Usuário clica em "Explorar Achados" ou "Explorar Perdidos"
-   - JavaScript intercepta o clique e obtém a localização via Geolocation API
-   - URL é redirecionada com parâmetros: `?lat=X.XX&lon=Y.YY`
+# Como funciona
 
-2. **Listagem de Itens** (`resources/views/itens/list-itens.blade.php`)
-   - Página carrega e verifica se tem `lat` e `lon` na URL
-   - Se não tem, tenta obter automaticamente via Geolocation API
-   - Se conseguir, redireciona com coordenadas
-   - Banner mostra status: ✓ Usando sua localização OU Usando localização padrão
-   - Usuário pode clicar em "Atualizar" para obter localização novamente
+O sistema utiliza coordenadas geográficas (latitude e longitude) para calcular a distância entre o usuário e os itens cadastrados.
 
-3. **Backend** (`AchadosController::index()` / `PerdidosController::index()`)
-   - Recebe `lat` e `lon` como query parameters
-   - Usa essas coordenadas para calcular distâncias via SQL (fórmula de Haversine)
-   - Se não receber coordenadas, usa fallback: `config('geolocation.default_latitude/longitude')`
-   - Retorna itens ordenados por distância
+Para garantir que sempre exista uma localização disponível, foi implementada uma estratégia com três níveis de prioridade.
 
-### Configuração
+## 1. Localização pelo navegador
 
-**Arquivo:** `config/geolocation.php`
+Sempre que possível, o sistema solicita ao navegador a localização atual do usuário utilizando a **HTML5 Geolocation API**.
+
+Se a permissão for concedida, essas coordenadas são utilizadas para calcular a distância até cada item cadastrado.
+
+---
+
+## 2. Endereço salvo no perfil
+
+Caso o usuário não permita o acesso ao GPS, o sistema utiliza automaticamente as coordenadas do endereço salvo em seu perfil.
+
+Essas coordenadas são obtidas durante o cadastro ou edição do endereço utilizando a API do **OpenStreetMap (Nominatim)**.
+
+---
+
+## 3. Localização padrão
+
+Se nenhuma das opções anteriores estiver disponível, o sistema utiliza uma localização padrão configurada na aplicação.
+
+As coordenadas podem ser alteradas no arquivo:
+
+```php
+config/geolocation.php
+```
+
+Exemplo:
 
 ```php
 'default_latitude' => env('DEFAULT_LATITUDE', -20.539525),
 'default_longitude' => env('DEFAULT_LONGITUDE', -47.4039499),
 ```
 
-**No .env:**
-```
+Também podem ser definidas no arquivo `.env`:
+
+```env
 DEFAULT_LATITUDE=-20.539525
 DEFAULT_LONGITUDE=-47.4039499
 ```
 
-### Benefícios
+---
 
-✅ **Sem custos** - Usa API nativa do navegador, não paga Google Maps
-✅ **Privado** - Localização fica no navegador, não é enviada para servidor a menos que o usuário clique
-✅ **Rápido** - Sem dependência de APIs externas
-✅ **Fallback** - Se usuário recusar, usa localização padrão
-✅ **Cross-browser** - Funciona em Chrome, Firefox, Safari, Edge, Mobile browsers
+# Fluxo da aplicação
 
-### Requisitos
+## Dashboard
 
-- Navegador moderno com suporte a Geolocation API (praticamente todos)
-- HTTPS (obrigatório em produção; HTTP funciona em localhost)
-- Permissão do usuário (browser pede permissão na primeira vez)
+Ao acessar o dashboard, o usuário pode escolher visualizar os itens perdidos ou encontrados.
 
-### Permissões do Browser
+Quando um desses botões é acionado, o JavaScript tenta obter a localização atual do navegador.
 
-Quando o usuário acessa "Explorar Achados/Perdidos":
+Se conseguir, as coordenadas são enviadas para a rota através da URL:
 
-1. Browser exibe prompt: "Este site quer acessar sua localização"
-2. Opções: "Permitir" | "Bloquear" | "Perguntar sempre"
-3. Se "Permitir": localização é obtida e usada
-4. Se "Bloquear": fallback para localização padrão
+```
+/achados?lat=-20.53&lon=-47.40
+```
 
-Usuário pode mudar isso depois em:
-- **Chrome**: ⚙️ Configurações → Privacidade → Permissões de sites
-- **Firefox**: ☰ Menu → Preferências → Privacidade → Permissões
-- **Safari**: Preferências → Segurança
+---
 
-### Testando Localmente
+## Listagem dos itens
+
+Na página de listagem:
+
+- verifica se existem coordenadas na URL;
+- caso existam, elas são utilizadas para calcular a distância;
+- caso não existam, uma nova tentativa de obter a localização é realizada;
+- se ainda assim não houver coordenadas, o sistema utiliza a localização padrão.
+
+Além disso, um aviso informa ao usuário se os resultados estão sendo exibidos utilizando sua localização atual ou a localização padrão.
+
+---
+
+## Backend
+
+Os controllers recebem as coordenadas enviadas pela interface.
+
+Esses valores são utilizados em uma consulta SQL que calcula a distância entre o usuário e cada item utilizando a **fórmula de Haversine**.
+
+Após o cálculo, os registros são retornados ordenados do mais próximo para o mais distante.
+
+---
+
+# Tecnologias utilizadas
+
+- Laravel
+- MySQL
+- HTML5 Geolocation API
+- OpenStreetMap (Nominatim)
+
+---
+
+# Vantagens da solução
+
+- Não depende de serviços pagos.
+- Não utiliza Google Maps.
+- Funciona em qualquer navegador moderno.
+- Possui mecanismo de fallback caso a localização não possa ser obtida.
+- Mantém uma boa experiência para o usuário mesmo quando o GPS está indisponível.
+
+---
+
+# Requisitos
+
+Para utilizar a localização em tempo real, o navegador deve:
+
+- oferecer suporte à HTML5 Geolocation API;
+- possuir permissão para acessar a localização do usuário;
+- utilizar HTTPS em ambiente de produção (em localhost o HTTP também funciona).
+
+---
+
+# Testando o sistema
+
+Executando a aplicação localmente:
 
 ```bash
-# HTTP (localhost funciona sem HTTPS)
+php artisan serve
+```
+
+Acesse:
+
+```
 http://localhost:8000/achados
-
-# Com parâmetros manuais
-http://localhost:8000/achados?lat=-20.5&lon=-47.4
 ```
 
-### Debugging
+Também é possível testar manualmente informando coordenadas na URL:
 
-Abra o DevTools (F12) e veja:
-
-```javascript
-// No console:
-navigator.geolocation.getCurrentPosition(
-    pos => console.log(pos.coords),
-    err => console.error(err)
-);
+```
+http://localhost:8000/achados?lat=-20.5395&lon=-47.4039
 ```
 
-### Possíveis Problemas
+---
 
-| Problema | Solução |
-|----------|---------|
-| "Localização não disponível" | Verificar permissões do browser, ativar GPS do dispositivo |
-| Valores `lat/lon` sempre iguais | Browser está em modo "geolocation offline", tentar atualizar |
-| Não pede permissão | Já foi bloqueada antes, resetar em Configurações |
-| Funciona no PC mas não no celular | Ativar GPS, esperar calibração do A-GPS |
+# Estrutura relacionada
 
-### Próximos Passos (Opcional)
+```
+config/
+└── geolocation.php
 
-- Adicionar mapa visual com marcadores dos itens (Leaflet + OpenStreetMap)
-- Permitir usuário escolher raio de busca
-- Caching de localização (evitar pedir muitas vezes)
-- Notificações push para novos itens perto do usuário
+app/
+└── Http/
+    └── Controllers/
 
+resources/
+├── views/dashboard.blade.php
+└── views/itens/list-itens.blade.php
+```
