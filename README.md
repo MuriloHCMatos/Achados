@@ -158,6 +158,12 @@ resources/
 
 routes/
 ```
+## 📸 Demonstração
+
+### Dashboard
+
+![Dashboard](docs/images/dashboard.jpg)
+
 
 ---
 
